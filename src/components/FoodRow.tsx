@@ -132,40 +132,30 @@ export default function FoodRow({ entry, food, onQuantityChange, onRemove, onSwa
           </div>
         </div>
 
-        {/* Line 3 (Mobile): Compact nutrient line - 5 values only */}
-        <div className="mt-2 flex flex-wrap items-baseline gap-1.5 text-xs sm:text-sm">
-          {/* kcal: prominent, with unit */}
-          <span className="font-semibold text-gray-900 dark:text-white">
-            {entry.kcal === null ? '—' : `${entry.kcal.toFixed(0)} kcal`}
-          </span>
-          <span className="text-gray-400 dark:text-gray-500">·</span>
-
-          {/* Protein */}
-          <span className="text-gray-500 dark:text-gray-400">P</span>
-          <span className="font-medium text-gray-900 dark:text-white">
-            {entry.protein_g === null ? '—' : entry.protein_g.toFixed(1)}
-          </span>
-          <span className="text-gray-400 dark:text-gray-500">·</span>
-
-          {/* Fat */}
-          <span className="text-gray-500 dark:text-gray-400">F</span>
-          <span className="font-medium text-gray-900 dark:text-white">
-            {entry.fat_g === null ? '—' : entry.fat_g.toFixed(1)}
-          </span>
-          <span className="text-gray-400 dark:text-gray-500">·</span>
-
-          {/* Carbs */}
-          <span className="text-gray-500 dark:text-gray-400">C</span>
-          <span className="font-medium text-gray-900 dark:text-white">
-            {entry.carbs_g === null ? '—' : entry.carbs_g.toFixed(1)}
-          </span>
-          <span className="text-gray-400 dark:text-gray-500">·</span>
-
-          {/* Sat. Fat */}
-          <span className="text-gray-500 dark:text-gray-400">SF</span>
-          <span className="font-medium text-gray-900 dark:text-white">
-            {entry.sat_fat_g === null ? '—' : entry.sat_fat_g.toFixed(1)}
-          </span>
+        {/* Line 3 (Mobile): Nutrient rows - two rows of four, word labels, null renders "—" */}
+        <div className="mt-2 space-y-0.5 text-xs sm:text-sm">
+          <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+            {/* kcal: prominent, whole number, unit after */}
+            <span className="whitespace-nowrap font-semibold text-gray-900 dark:text-white">
+              {entry.kcal === null ? '—' : entry.kcal.toFixed(0)}{' '}
+              <span className="font-normal text-gray-500 dark:text-gray-400">kcal</span>
+            </span>
+            <NutrientSep />
+            <NutrientItem label="Prot" value={entry.protein_g} />
+            <NutrientSep />
+            <NutrientItem label="Fat" value={entry.fat_g} />
+            <NutrientSep />
+            <NutrientItem label="Carbs" value={entry.carbs_g} />
+          </div>
+          <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+            <NutrientItem label="Fib" value={entry.fibre_g} />
+            <NutrientSep />
+            <NutrientItem label="Salt" value={entry.salt_g} />
+            <NutrientSep />
+            <NutrientItem label="SatF" value={entry.sat_fat_g} />
+            <NutrientSep />
+            <NutrientItem label="Sug" value={entry.sugars_g} />
+          </div>
         </div>
       </div>
 
@@ -185,4 +175,19 @@ export default function FoodRow({ entry, food, onQuantityChange, onRemove, onSwa
       )}
     </>
   );
+}
+
+function NutrientItem({ label, value }: { label: string; value: number | null }) {
+  return (
+    <span className="whitespace-nowrap">
+      <span className="text-gray-500 dark:text-gray-400">{label}</span>{' '}
+      <span className="font-medium text-gray-900 dark:text-white">
+        {value === null ? '—' : value.toFixed(1)}
+      </span>
+    </span>
+  );
+}
+
+function NutrientSep() {
+  return <span className="text-gray-400 dark:text-gray-500" aria-hidden="true">·</span>;
 }
