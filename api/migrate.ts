@@ -305,11 +305,11 @@ export default async function handler(
             throw new Error(`No food_type_id found for category: ${food.category}`);
           }
 
-          const paramOffset = idx * 13 + 1;
+          const paramOffset = idx * 14 + 1;
           valuesClauses.push(
             `($${paramOffset}, $${paramOffset + 1}, $${paramOffset + 2}, $${paramOffset + 3}, $${paramOffset + 4}, ` +
               `$${paramOffset + 5}, $${paramOffset + 6}, $${paramOffset + 7}, $${paramOffset + 8}, $${paramOffset + 9}, ` +
-              `$${paramOffset + 10}, $${paramOffset + 11}, $${paramOffset + 12})`,
+              `$${paramOffset + 10}, $${paramOffset + 11}, $${paramOffset + 12}, $${paramOffset + 13})`,
           );
 
           params.push(
@@ -326,12 +326,14 @@ export default async function handler(
             food.sugars_g,
             food.fibre_g,
             food.salt_g,
+            // Original sheet food_id (e.g. "F008"), stored for traceability only.
+            food.food_id,
           );
         });
 
         const query = `INSERT INTO foods (
           name, food_type_id, basis_qty, basis_unit, source, kcal, protein_g,
-          fat_g, sat_fat_g, carbs_g, sugars_g, fibre_g, salt_g
+          fat_g, sat_fat_g, carbs_g, sugars_g, fibre_g, salt_g, legacy_food_id
         ) VALUES ${valuesClauses.join(', ')} RETURNING id`;
 
         const result = await client.query(query, params);
