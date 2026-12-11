@@ -7,17 +7,12 @@ import type { BackendResult } from '../server/neonBackend.js';
  * Backend selection (server-side env var DATA_BACKEND):
  *   - "neon"            -> Neon Postgres implementation (server/neonBackend.ts)
  *   - unset / anything  -> Google Apps Script proxy (sheetHandler below, unchanged)
- * Read-only override: GET ...&backend=neon forces Neon for that read. Never honoured on POST/writes.
- * GET JSON responses carry a top-level "_backend": "neon" | "sheet" field (ignored by the frontend).
  */
 export default async function handler(
   req: VercelRequest,
   res: VercelResponse,
 ): Promise<void> {
-  const envNeon = process.env.DATA_BACKEND === 'neon';
-  const readOverride = req.method === 'GET' && firstQueryValue(req.query.backend) === 'neon';
-
-  if (envNeon || readOverride) {
+  if (process.env.DATA_BACKEND === 'neon') {
     await neonHandler(req, res);
   } else {
     await sheetHandler(req, res);
@@ -29,9 +24,8 @@ function firstQueryValue(v: string | string[] | undefined): string | undefined {
   return v;
 }
 
-function sendResult(res: VercelResponse, result: BackendResult, isRead: boolean): void {
-  const body = isRead ? { ...result.body, _backend: 'neon' } : result.body;
-  res.status(result.status).json(body);
+function sendResult(res: VercelResponse, result: BackendResult): void {
+  res.status(result.status).json(result.body);
 }
 
 async function readRawBody(req: VercelRequest): Promise<string> {
@@ -47,7 +41,6 @@ async function readRawBody(req: VercelRequest): Promise<string> {
 }
 
 async function neonHandler(req: VercelRequest, res: VercelResponse): Promise<void> {
-  const isRead = req.method === 'GET';
   try {
     // Loaded lazily so the default sheet path never depends on the Neon module or driver.
     const { neonGetBase, neonGetLogs, neonSaveDay } = await import('../server/neonBackend.js');
@@ -55,13 +48,13 @@ async function neonHandler(req: VercelRequest, res: VercelResponse): Promise<voi
       // Mirrors the Apps Script doGet: no action -> base; unknown action -> ok:false with HTTP 200.
       const action = firstQueryValue(req.query.action);
       if (action === undefined || action === '' || action === 'base') {
-        sendResult(res, await neonGetBase(), isRead);
+        sendResult(res, await neonGetBase());
       } else if (action === 'log') {
         const from = firstQueryValue(req.query.from) || undefined;
         const to = firstQueryValue(req.query.to) || undefined;
-        sendResult(res, await neonGetLogs(from, to), isRead);
+        sendResult(res, await neonGetLogs(from, to));
       } else {
-        sendResult(res, { status: 200, body: { ok: false, error: `unknown action: ${action}` } }, isRead);
+        sendResult(res, { status: 200, body: { ok: false, error: `unknown action: ${action}` } });
       }
     } else if (req.method === 'POST') {
       const raw = await readRawBody(req);
@@ -78,7 +71,7 @@ async function neonHandler(req: VercelRequest, res: VercelResponse): Promise<voi
       }
       const body = payload as Record<string, unknown>;
       if (body.action === 'saveDay') {
-        sendResult(res, await neonSaveDay(body), false);
+        sendResult(res, await neonSaveDay(body));
       } else {
         res.status(200).json({ ok: false, error: `unknown action: ${String(body.action)}` });
       }
@@ -88,9 +81,7 @@ async function neonHandler(req: VercelRequest, res: VercelResponse): Promise<voi
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
     console.error('[neon] request failed:', errorMessage);
-    const body: Record<string, unknown> = { ok: false, error: errorMessage };
-    if (isRead) body._backend = 'neon';
-    res.status(500).json(body);
+    res.status(500).json({ ok: false, error: errorMessage });
   }
 }
 
@@ -121,9 +112,7 @@ async function sheetHandler(
 
       const response = await fetch(url.toString(), { redirect: 'follow' });
       const data = await response.json();
-      const tagged =
-        data && typeof data === 'object' && !Array.isArray(data) ? { ...data, _backend: 'sheet' } : data;
-      res.status(response.status).json(tagged);
+      res.status(response.status).json(data);
     } else if (req.method === 'POST') {
       // Forward POST request with text/plain content type
       const url = new URL(appsScriptUrl);

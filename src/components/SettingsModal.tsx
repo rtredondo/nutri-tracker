@@ -189,10 +189,10 @@ export default function SettingsModal({ onClose, onRefresh }: SettingsModalProps
             <div className="space-y-3 text-sm">
               <div className="flex items-center gap-2">
                 <div className="w-2 h-2 rounded-full bg-green-500"></div>
-                <p className="text-gray-600 dark:text-gray-400">Connected to spreadsheet</p>
+                <p className="text-gray-600 dark:text-gray-400">Connected to database</p>
               </div>
               <p className="text-xs text-gray-500 dark:text-gray-500">
-                The app communicates with your Google Sheet through a secure server-side proxy. Your authentication token is never exposed to the browser.
+                Your data is stored in a Neon Postgres database, accessed through a secure server-side API. Database credentials are never exposed to the browser.
               </p>
             </div>
           </div>
