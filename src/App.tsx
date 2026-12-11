@@ -209,7 +209,7 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-4xl mx-auto w-full px-4 py-8">
+      <main className="flex-1 max-w-4xl mx-auto w-full px-4 pt-2 pb-8">
         {appState.foods && appState.cardapio && (
           <TodayView foods={appState.foods} cardapio={appState.cardapio} />
         )}

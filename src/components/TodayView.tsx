@@ -266,14 +266,16 @@ export default function TodayView({ foods, cardapio }: TodayViewProps) {
 
   return (
     <div className="flex flex-col bg-white dark:bg-gray-900">
-      <div className="flex-1 space-y-8 px-4 py-8 pb-56 max-w-4xl mx-auto w-full">
+      <div className="flex-1 space-y-8 px-4 pt-3 pb-56 max-w-4xl mx-auto w-full">
       {/* Date Navigation */}
-      <div className="flex items-center justify-center gap-4">
+      <div className="flex items-stretch justify-center gap-4">
         <button
           onClick={() => setDate(addDays(date, -1))}
-          className="px-4 py-2 border border-blue-300 dark:border-blue-600 rounded-lg text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950 transition font-medium"
+          aria-label="Previous day"
+          title="Previous day"
+          className="w-11 min-h-10 flex items-center justify-center border border-blue-300 dark:border-blue-600 rounded-lg text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950 transition font-medium"
         >
-          ← Prev
+          ←
         </button>
         <input
           type="date"
@@ -283,9 +285,11 @@ export default function TodayView({ foods, cardapio }: TodayViewProps) {
         />
         <button
           onClick={() => setDate(addDays(date, 1))}
-          className="px-4 py-2 border border-blue-300 dark:border-blue-600 rounded-lg text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950 transition font-medium"
+          aria-label="Next day"
+          title="Next day"
+          className="w-11 min-h-10 flex items-center justify-center border border-blue-300 dark:border-blue-600 rounded-lg text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950 transition font-medium"
         >
-          Next →
+          →
         </button>
       </div>
 
