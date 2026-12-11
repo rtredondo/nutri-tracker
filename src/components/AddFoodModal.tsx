@@ -230,7 +230,7 @@ export default function AddFoodModal({ categories, onClose, onCreated }: AddFood
 
             <div>
               <label htmlFor="nf-source" className={labelCls}>
-                Source
+                Source <span className="font-normal text-gray-400 dark:text-gray-500">(optional)</span>
               </label>
               <select
                 id="nf-source"
@@ -240,7 +240,7 @@ export default function AddFoodModal({ categories, onClose, onCreated }: AddFood
                 aria-describedby={errors.source ? 'nf-source-err' : undefined}
                 className={`${inputBase} ${errors.source ? inputBad : inputOk}`}
               >
-                <option value="">Choose…</option>
+                <option value="">— none —</option>
                 {FOOD_SOURCES.map((s) => (
                   <option key={s} value={s}>
                     {s}

@@ -44,7 +44,21 @@ describe('validateNewFood', () => {
       { name: ' ', category: '', basisQty: '', basisUnit: '', source: '', nutrients: emptyNutrientInputs() },
       ['Fruit'],
     );
-    expect(Object.keys(res.errors ?? {}).sort()).toEqual(['basisQty', 'basisUnit', 'category', 'name', 'source']);
+    // source is optional, so a blank source is not an error
+    expect(Object.keys(res.errors ?? {}).sort()).toEqual(['basisQty', 'basisUnit', 'category', 'name']);
+  });
+  it('blank source means no source (null), never an empty string', () => {
+    const res = validateNewFood({ ...baseForm(), source: '' }, ['Fruit']);
+    expect(res.errors).toBeNull();
+    expect(res.payload?.source).toBeNull();
+  });
+  it('keeps a chosen source, including the new options', () => {
+    for (const s of ['TACO', 'CoFID', 'LABEL', 'Claude', 'Gemini', 'Other']) {
+      expect(validateNewFood({ ...baseForm(), source: s }, ['Fruit']).payload?.source).toBe(s);
+    }
+  });
+  it('rejects a source outside the fixed list', () => {
+    expect(validateNewFood({ ...baseForm(), source: 'Wikipedia' }, ['Fruit']).errors?.source).toBeDefined();
   });
   it('rejects zero basis and unknown category', () => {
     const form = { ...baseForm(), basisQty: '0', category: 'Nope' };

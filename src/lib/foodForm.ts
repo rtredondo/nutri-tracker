@@ -1,6 +1,7 @@
 import { ALL_NUTRIENTS, type Nutrient } from './nutrients';
 
-export const FOOD_SOURCES = ['TACO', 'CoFID', 'LABEL'] as const;
+// Kept in sync with FOOD_SOURCES in server/neonBackend.ts (duplicated on purpose for now).
+export const FOOD_SOURCES = ['TACO', 'CoFID', 'LABEL', 'Claude', 'Gemini', 'Other'] as const;
 export const BASIS_UNITS = ['g', 'ml'] as const;
 
 export type NutrientInputs = Record<Nutrient, string>;
@@ -19,7 +20,8 @@ export interface NewFoodPayload {
   category: string;
   basis_qty: number;
   basis_unit: string;
-  source: string;
+  /** null = no source recorded (stored as SQL NULL, never ''). */
+  source: string | null;
   kcal: number | null;
   protein_g: number | null;
   fat_g: number | null;
@@ -72,7 +74,10 @@ export function validateNewFood(
   }
 
   if (!(BASIS_UNITS as readonly string[]).includes(form.basisUnit)) errors.basisUnit = 'Choose g or ml';
-  if (!(FOOD_SOURCES as readonly string[]).includes(form.source)) errors.source = 'Choose a source';
+  // Optional: blank means "no source" (null). A non-blank value must be one of the fixed options.
+  if (form.source !== '' && !(FOOD_SOURCES as readonly string[]).includes(form.source)) {
+    errors.source = 'Choose a source from the list';
+  }
 
   const nutrients = {} as Record<Nutrient, number | null>;
   for (const k of ALL_NUTRIENTS) {
@@ -88,7 +93,7 @@ export function validateNewFood(
       category: form.category,
       basis_qty: basisQty,
       basis_unit: form.basisUnit,
-      source: form.source,
+      source: form.source === '' ? null : form.source,
       ...nutrients,
     },
     errors: null,

@@ -329,7 +329,8 @@ export async function neonSaveDay(payload: Record<string, unknown>): Promise<Bac
 // Add a brand-new food to the catalog (Client session, short transaction)
 // ---------------------------------------------------------------------------
 
-export const FOOD_SOURCES = ['TACO', 'CoFID', 'LABEL'] as const;
+// Kept in sync with FOOD_SOURCES in src/lib/foodForm.ts (duplicated on purpose for now).
+export const FOOD_SOURCES = ['TACO', 'CoFID', 'LABEL', 'Claude', 'Gemini', 'Other'] as const;
 export const BASIS_UNITS = ['g', 'ml'] as const;
 
 /** Same rule as coerceBasisQty on the frontend: missing / non-finite / <= 0 -> 100. */
@@ -357,7 +358,9 @@ export async function neonAddFood(payload: Record<string, unknown>): Promise<Bac
   const name = typeof payload.name === 'string' ? payload.name.trim() : '';
   const category = typeof payload.category === 'string' ? payload.category.trim() : '';
   const basisUnit = payload.basis_unit;
-  const source = payload.source;
+  // Optional: absent / null / blank -> SQL NULL (never ''). Otherwise must be a known option.
+  const rawSource = payload.source;
+  const source = typeof rawSource === 'string' && rawSource.trim() !== '' ? rawSource.trim() : null;
 
   let nutrients: NutrientValues;
   try {
@@ -367,8 +370,11 @@ export async function neonAddFood(payload: Record<string, unknown>): Promise<Bac
     if (typeof basisUnit !== 'string' || !(BASIS_UNITS as readonly string[]).includes(basisUnit)) {
       throw new ValidationError(`basis_unit must be one of: ${BASIS_UNITS.join(', ')}`);
     }
-    if (typeof source !== 'string' || !(FOOD_SOURCES as readonly string[]).includes(source)) {
-      throw new ValidationError(`source must be one of: ${FOOD_SOURCES.join(', ')}`);
+    if (rawSource !== null && rawSource !== undefined && typeof rawSource !== 'string') {
+      throw new ValidationError('source must be a string or null');
+    }
+    if (source !== null && !(FOOD_SOURCES as readonly string[]).includes(source)) {
+      throw new ValidationError(`source must be one of: ${FOOD_SOURCES.join(', ')}, or blank`);
     }
     nutrients = {} as NutrientValues;
     for (const k of NUTRIENTS) nutrients[k] = parseNewFoodNutrient(payload[k], k);
