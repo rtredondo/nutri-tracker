@@ -412,9 +412,14 @@ export default async function handler(
             warnings.unmappedFoodIds.add(entry.food_id);
           }
 
-          const logDate =
-            (entry as unknown as Record<string, unknown>).log_date ||
-            new Date().toISOString().split('T')[0];
+          // The sheet's log rows carry their day as `date` ("YYYY-MM-DD"). Never fall back to
+          // today's date: a missing or malformed date aborts the whole migration (ROLLBACK).
+          const logDate = (entry as unknown as Record<string, unknown>).date;
+          if (typeof logDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(logDate)) {
+            throw new Error(
+              `Log entry has missing/invalid date ${JSON.stringify(logDate)} (food: ${entry.food_name}, meal: ${entry.meal})`,
+            );
+          }
 
           const paramOffset = idx * 15 + 1;
           valuesClauses.push(
