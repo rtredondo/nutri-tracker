@@ -3,7 +3,7 @@
  *
  * Deliberately lives OUTSIDE api/ so Vercel never deploys it as its own route.
  * api/sheet.ts is the only entry point; it calls these functions when
- * DATA_BACKEND=neon (or, for reads only, when ?backend=neon is passed).
+ * DATA_BACKEND=neon.
  *
  * Invariant: null = unknown/unmeasured, 0 = genuinely zero. Never convert one into the other.
  */
@@ -317,6 +317,135 @@ export async function neonSaveDay(payload: Record<string, unknown>): Promise<Bac
         await client.query('ROLLBACK');
       } catch (rollbackErr) {
         console.error('[neon saveDay] ROLLBACK failed:', rollbackErr);
+      }
+      throw err;
+    }
+  } finally {
+    await client.end();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Add a brand-new food to the catalog (Client session, short transaction)
+// ---------------------------------------------------------------------------
+
+export const FOOD_SOURCES = ['TACO', 'CoFID', 'LABEL'] as const;
+export const BASIS_UNITS = ['g', 'ml'] as const;
+
+/** Same rule as coerceBasisQty on the frontend: missing / non-finite / <= 0 -> 100. */
+function coerceBasisQtyInput(raw: unknown): number {
+  let n: number;
+  if (typeof raw === 'number') n = raw;
+  else if (typeof raw === 'string' && raw.trim() !== '') n = Number(raw.trim().replace(',', '.'));
+  else return 100;
+  return Number.isFinite(n) && n > 0 ? n : 100;
+}
+
+/** Blank / absent -> null (unknown). A typed 0 stays 0. Anything else must be a finite number >= 0. */
+function parseNewFoodNutrient(raw: unknown, key: string): number | null {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === 'string' && raw.trim() === '') return null;
+  const n = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw.trim().replace(',', '.')) : NaN;
+  if (!Number.isFinite(n)) throw new ValidationError(`${key} must be a number or left blank`);
+  if (n < 0) throw new ValidationError(`${key} cannot be negative`);
+  return n;
+}
+
+class ValidationError extends Error {}
+
+export async function neonAddFood(payload: Record<string, unknown>): Promise<BackendResult> {
+  const name = typeof payload.name === 'string' ? payload.name.trim() : '';
+  const category = typeof payload.category === 'string' ? payload.category.trim() : '';
+  const basisUnit = payload.basis_unit;
+  const source = payload.source;
+
+  let nutrients: NutrientValues;
+  try {
+    if (name === '') throw new ValidationError('Name is required');
+    if (name.length > 200) throw new ValidationError('Name is too long (max 200 characters)');
+    if (category === '') throw new ValidationError('Category is required');
+    if (typeof basisUnit !== 'string' || !(BASIS_UNITS as readonly string[]).includes(basisUnit)) {
+      throw new ValidationError(`basis_unit must be one of: ${BASIS_UNITS.join(', ')}`);
+    }
+    if (typeof source !== 'string' || !(FOOD_SOURCES as readonly string[]).includes(source)) {
+      throw new ValidationError(`source must be one of: ${FOOD_SOURCES.join(', ')}`);
+    }
+    nutrients = {} as NutrientValues;
+    for (const k of NUTRIENTS) nutrients[k] = parseNewFoodNutrient(payload[k], k);
+  } catch (err) {
+    if (err instanceof ValidationError) return { status: 400, body: { ok: false, error: err.message } };
+    throw err;
+  }
+  const basisQty = coerceBasisQtyInput(payload.basis_qty);
+
+  const client = new Client({ connectionString: getDatabaseUrl() });
+  try {
+    await client.connect();
+    await client.query('BEGIN');
+    try {
+      // Serialise concurrent addFood calls so the duplicate-name check below cannot race.
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('nutri-tracker:addFood'))");
+
+      const typeRes = await client.query('SELECT id, name FROM food_types WHERE name = $1 ORDER BY id LIMIT 1', [
+        category,
+      ]);
+      if (typeRes.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return { status: 400, body: { ok: false, error: `Unknown category: ${JSON.stringify(category)}` } };
+      }
+      const foodTypeId = Number(typeRes.rows[0].id);
+      const categoryName = String(typeRes.rows[0].name);
+
+      // Duplicate guard: same name, ignoring case and surrounding whitespace. Never create a second one.
+      const dupRes = await client.query(
+        'SELECT id::text AS food_id, name FROM foods WHERE lower(btrim(name)) = lower($1) ORDER BY id LIMIT 1',
+        [name],
+      );
+      if (dupRes.rows.length > 0) {
+        await client.query('ROLLBACK');
+        const existingName = String(dupRes.rows[0].name);
+        return {
+          status: 409,
+          body: {
+            ok: false,
+            duplicate: true,
+            existing: { food_id: String(dupRes.rows[0].food_id), food_name: existingName },
+            error: `A food named "${existingName}" already exists`,
+          },
+        };
+      }
+
+      // legacy_food_id is left NULL: this food was never in the sheet.
+      const insRes = await client.query(
+        `INSERT INTO foods (
+           name, food_type_id, basis_qty, basis_unit, source,
+           kcal, protein_g, fat_g, sat_fat_g, carbs_g, sugars_g, fibre_g, salt_g
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+         RETURNING id::text AS food_id, name AS food_name, source, basis_qty, basis_unit,
+                   kcal, protein_g, fat_g, sat_fat_g, carbs_g, sugars_g, fibre_g, salt_g`,
+        [name, foodTypeId, basisQty, basisUnit, source, ...NUTRIENTS.map((k) => nutrients[k])],
+      );
+      if (insRes.rows.length !== 1) throw new Error(`Insert returned ${insRes.rows.length} rows, expected 1`);
+
+      await client.query('COMMIT');
+
+      const r = insRes.rows[0] as Record<string, unknown>;
+      const food = {
+        food_id: String(r.food_id),
+        food_name: r.food_name ?? null,
+        category: categoryName,
+        source: r.source ?? null,
+        basis_qty: toNum(r.basis_qty, 'basis_qty'),
+        basis_unit: r.basis_unit ?? null,
+        ...nutrientsFromRow(r),
+        notes: null,
+      };
+      return { status: 200, body: { ok: true, food } };
+    } catch (err) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackErr) {
+        console.error('[neon addFood] ROLLBACK failed:', rollbackErr);
       }
       throw err;
     }

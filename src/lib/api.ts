@@ -1,4 +1,5 @@
 import type { Food, LogEntry } from './nutrients';
+import type { NewFoodPayload } from './foodForm';
 
 const API_BASE = '/api/sheet';
 
@@ -125,5 +126,48 @@ export async function saveDay(date: string, entries: LogEntry[]): Promise<SaveRe
       ok: false,
       message: error instanceof Error ? error.message : 'Unknown error saving day',
     };
+  }
+}
+
+export interface AddFoodResponse {
+  ok: true;
+  food: Food;
+}
+
+export interface AddFoodError {
+  ok: false;
+  message: string;
+  /** Set when the server refused because a food with the same name already exists. */
+  duplicate?: { food_id: string; food_name: string };
+}
+
+export async function addFood(payload: NewFoodPayload): Promise<AddFoodResponse | AddFoodError> {
+  try {
+    const url = new URL(API_BASE, window.location.origin);
+    const response = await fetch(url.toString(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'addFood', ...payload }),
+    });
+    const data = (await parseJsonResponse(response)) as Record<string, unknown> | null;
+
+    if (data && data.ok === true && data.food && typeof data.food === 'object') {
+      return { ok: true, food: data.food as Food };
+    }
+    const message =
+      (data && typeof data.error === 'string' && data.error) ||
+      (data && typeof data.message === 'string' && data.message) ||
+      `API returned status ${response.status}`;
+    const existing = data?.existing as { food_id?: unknown; food_name?: unknown } | undefined;
+    return {
+      ok: false,
+      message,
+      duplicate:
+        data?.duplicate === true && existing
+          ? { food_id: String(existing.food_id), food_name: String(existing.food_name) }
+          : undefined,
+    };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : 'Unknown error adding food' };
   }
 }

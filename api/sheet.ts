@@ -14,9 +14,26 @@ export default async function handler(
 ): Promise<void> {
   if (process.env.DATA_BACKEND === 'neon') {
     await neonHandler(req, res);
+  } else if (isAddFoodRequest(req)) {
+    // Creating catalog foods is only implemented for the Neon backend.
+    res.status(200).json({ ok: false, error: 'addFood is not supported on the sheet backend' });
   } else {
     await sheetHandler(req, res);
   }
+}
+
+/** Peeks at an already-parsed/string body only; never consumes the stream sheetHandler may need. */
+function isAddFoodRequest(req: VercelRequest): boolean {
+  if (req.method !== 'POST') return false;
+  let body: unknown = req.body;
+  if (typeof body === 'string') {
+    try {
+      body = JSON.parse(body);
+    } catch {
+      return false;
+    }
+  }
+  return !!body && typeof body === 'object' && (body as Record<string, unknown>).action === 'addFood';
 }
 
 function firstQueryValue(v: string | string[] | undefined): string | undefined {
@@ -43,7 +60,7 @@ async function readRawBody(req: VercelRequest): Promise<string> {
 async function neonHandler(req: VercelRequest, res: VercelResponse): Promise<void> {
   try {
     // Loaded lazily so the default sheet path never depends on the Neon module or driver.
-    const { neonGetBase, neonGetLogs, neonSaveDay } = await import('../server/neonBackend.js');
+    const { neonGetBase, neonGetLogs, neonSaveDay, neonAddFood } = await import('../server/neonBackend.js');
     if (req.method === 'GET') {
       // Mirrors the Apps Script doGet: no action -> base; unknown action -> ok:false with HTTP 200.
       const action = firstQueryValue(req.query.action);
@@ -72,6 +89,8 @@ async function neonHandler(req: VercelRequest, res: VercelResponse): Promise<voi
       const body = payload as Record<string, unknown>;
       if (body.action === 'saveDay') {
         sendResult(res, await neonSaveDay(body));
+      } else if (body.action === 'addFood') {
+        sendResult(res, await neonAddFood(body));
       } else {
         res.status(200).json({ ok: false, error: `unknown action: ${String(body.action)}` });
       }
